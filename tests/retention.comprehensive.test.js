@@ -858,6 +858,61 @@ describe('Retention System - Comprehensive Coverage Tests', () => {
       await expect(retentionJob.createJobExecution(executionData)).rejects.toThrow('Execution creation failed');
     });
 
+    test('should expose supportedPiiFields from the retention module', () => {
+      expect(Array.isArray(retentionJob.supportedPiiFields)).toBe(true);
+      expect(retentionJob.supportedPiiFields).toEqual([
+        'customer_name',
+        'customer_email',
+        'customer_tax_id'
+      ]);
+    });
+
+    test('should reject an invalid configured PII field at module load', () => {
+      const originalEnv = process.env;
+      process.env = { ...originalEnv, RETENTION_PII_FIELDS: 'amount' };
+      jest.resetModules();
+
+      expect(() => {
+        jest.isolateModules(() => {
+          require('../src/jobs/retentionPurge');
+        });
+      }).toThrow(/Invalid configured PII field/);
+
+      process.env = originalEnv;
+    });
+
+    test('should reject a configured PII field not in invoice schema', () => {
+      const originalEnv = process.env;
+      process.env = { ...originalEnv, RETENTION_PII_FIELDS: 'customer_name,unknown_field' };
+      jest.resetModules();
+
+      expect(() => {
+        jest.isolateModules(() => {
+          require('../src/jobs/retentionPurge');
+        });
+      }).toThrow(/Invalid configured PII field\(s\) not present in invoice schema/);
+
+      process.env = originalEnv;
+    });
+
+    test('should parse configured PII fields from environment and remove duplicates', () => {
+      const originalEnv = process.env;
+      process.env = { ...originalEnv, RETENTION_PII_FIELDS: 'customer_name,customer_name,customer_tax_id' };
+      jest.resetModules();
+
+      let retentionJobWithConfig;
+      jest.isolateModules(() => {
+        retentionJobWithConfig = require('../src/jobs/retentionPurge');
+      });
+
+      expect(retentionJobWithConfig.supportedPiiFields).toEqual([
+        'customer_name',
+        'customer_tax_id'
+      ]);
+
+      process.env = originalEnv;
+    });
+
     test('should handle database errors in job execution update', async () => {
       db.mockImplementation(() => ({
         where: jest.fn().mockReturnThis(),

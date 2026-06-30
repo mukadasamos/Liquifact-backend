@@ -55,6 +55,18 @@ The system currently supports purging the following PII fields from invoices:
 - `customer_email` - Customer email address  
 - `customer_tax_id` - Customer tax identification number
 
+### Configuring the purge field list
+
+The allowed PII fields are defined by the `RETENTION_PII_FIELDS` environment variable. It accepts a comma-separated list of invoice column names and defaults to the current fields above when unset.
+
+Example:
+
+```bash
+RETENTION_PII_FIELDS="customer_name,customer_email,customer_tax_id"
+```
+
+Configured PII fields are validated at startup against the invoice schema. If an unknown or non-purgeable column is configured, the application will fail to start.
+
 ## Security Features
 
 ### Multi-Tenant Isolation

@@ -8,6 +8,95 @@ const logger = require('../logger');
 const { z } = require('zod');
 
 /**
+ * Invoice columns known to exist in the database schema.
+ * Used for boot-time validation of configured retention purge fields.
+ * NOTE: This list should be updated if invoice schema columns change.
+ * @type {Set<string>}
+ */
+const INVOICE_SCHEMA_COLUMNS = new Set([
+  'id',
+  'invoice_number',
+  'amount',
+  'currency',
+  'customer_name',
+  'customer_email',
+  'customer_tax_id',
+  'due_date',
+  'issue_date',
+  'status',
+  'sme_id',
+  'buyer_id',
+  'description',
+  'metadata',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+  'version'
+]);
+
+const DEFAULT_PII_FIELDS = ['customer_name', 'customer_email', 'customer_tax_id'];
+
+/**
+ * Known invoice fields that are explicitly safe to purge by retention.
+ * This prevents arbitrary schema columns from being targeted.
+ * @type {Set<string>}
+ */
+const PII_PURGEABLE_COLUMNS = new Set(DEFAULT_PII_FIELDS);
+
+/**
+ * Parses a configuration value into a normalized PII field array.
+ * @param {string|string[]|undefined} raw - Raw configured value.
+ * @returns {string[]} - Parsed PII field names.
+ */
+function parseConfiguredPiiFields(raw) {
+  if (raw === undefined || raw === null || raw === '') {
+    return DEFAULT_PII_FIELDS.slice();
+  }
+
+  const rawString = Array.isArray(raw) ? raw.join(',') : String(raw);
+  return rawString
+    .split(',')
+    .map((field) => field.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Validates that configured PII fields are safe to purge and exist in the invoice schema.
+ * @returns {string[]} - Supported PII fields.
+ */
+function getSupportedPiiFields() {
+  const configured = parseConfiguredPiiFields(process.env.RETENTION_PII_FIELDS);
+  const uniqueFields = Array.from(new Set(configured));
+
+  if (uniqueFields.length === 0) {
+    throw new Error('Retention PII fields configuration must contain at least one field');
+  }
+
+  const invalidSafeFields = uniqueFields.filter((field) => !PII_PURGEABLE_COLUMNS.has(field));
+  if (invalidSafeFields.length > 0) {
+    throw new Error(
+      `Invalid configured PII field(s) not approved for purge: ${invalidSafeFields.join(', ')}`
+    );
+  }
+
+  const invalidSchemaFields = uniqueFields.filter((field) => !INVOICE_SCHEMA_COLUMNS.has(field));
+  if (invalidSchemaFields.length > 0) {
+    throw new Error(
+      `Invalid configured PII field(s) not present in invoice schema: ${invalidSchemaFields.join(', ')}`
+    );
+  }
+
+  return uniqueFields;
+}
+
+function buildPiiFieldsSchema(fields) {
+  return z.array(z.enum(fields)).min(1);
+}
+
+const supportedPiiFields = getSupportedPiiFields();
+const PiiFieldsSchema = buildPiiFieldsSchema(supportedPiiFields);
+
+/**
  * Schema for retention job payload validation
  */
 const RetentionJobSchema = z.object({
@@ -19,11 +108,6 @@ const RetentionJobSchema = z.object({
   performedBy: z.string().uuid().optional(),
   batchSize: z.number().positive().max(1000).default(100),
 });
-
-/**
- * Schema for PII field validation
- */
-const PiiFieldsSchema = z.array(z.enum(['customer_name', 'customer_email', 'customer_tax_id']));
 
 /**
  * Internal mapping of job IDs to execution contexts
@@ -540,5 +624,7 @@ module.exports = {
   hashPiiValue,
   jobExecutions,
   retentionQueue,
-  retentionWorker
+  retentionWorker,
+  supportedPiiFields,
+  getSupportedPiiFields
 };

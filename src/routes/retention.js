@@ -77,11 +77,14 @@ function adminAuth(req, res, next) {
 }
 
 // Validation schemas
+const supportedPiiFields = retentionJob.supportedPiiFields || ['customer_name', 'customer_email', 'customer_tax_id'];
+const piiFieldEnum = z.enum(supportedPiiFields);
+
 const CreatePolicySchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().optional(),
   retentionDays: z.number().positive().max(36500), // Max 100 years
-  piiFields: z.array(z.enum(['customer_name', 'customer_email', 'customer_tax_id'])).min(1),
+  piiFields: z.array(piiFieldEnum).min(1),
   isActive: z.boolean().default(true)
 });
 
@@ -97,7 +100,7 @@ const ScheduleJobSchema = z.object({
   policyId: z.string().uuid().optional(),
   dryRun: z.boolean().default(true),
   retentionDays: z.number().positive().optional(),
-  piiFields: z.array(z.enum(['customer_name', 'customer_email', 'customer_tax_id'])).optional(),
+  piiFields: z.array(piiFieldEnum).optional(),
   batchSize: z.number().positive().max(1000).default(100),
   delayMs: z.number().min(0).default(0)
 });
@@ -926,7 +929,7 @@ router.get('/audit', adminAuth, async (req, res) => {
  *                 type: array
  *                 items:
  *                   type: string
- *                   enum: [customer_name, customer_email, customer_tax_id]
+ *                   description: Invoice column names allowed for retention purging. The allowed list is configured via `RETENTION_PII_FIELDS`.
  *     responses:
  *       200:
  *         description: Preview of purging results

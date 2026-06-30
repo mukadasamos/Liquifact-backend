@@ -844,21 +844,6 @@ const sorobanRpcRetryCausesTotal = new client.Counter({
  */
 function getRegistry() {
   return registry;
- * Registers a job queue for metric collection.
- * @param {object} queue - Queue instance with a getStats() method.
- * @returns {void}
- */
-function registerJobQueue(queue) {
-  registeredJobQueues.add(queue);
-}
-
-/**
- * Registers a worker for metric collection.
- * @param {object} worker - Worker instance with a getStats() method.
- * @returns {void}
- */
-function registerWorker(worker) {
-  registeredWorkers.add(worker);
 }
 
 module.exports = {
